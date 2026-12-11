@@ -8,7 +8,7 @@ using Random=UnityEngine.Random;
 namespace Arthropod {
 // A self-contained, editable vertical slice. Coordinates are in world units.
 public sealed class DemoGame:MonoBehaviour {
- enum Mode {Logo,Menu,Intro,Playing,Upgrade,Pause,Options,Result,Credits}
+ enum Mode {Logo,Menu,Intro,Playing,Upgrade,Pause,Options,Result,Credits,Gallery}
  sealed class Enemy {public GameObject go;public SpriteRenderer sr;public Vector2 pos,dir,target;public float hp,max,speed,damage,timer,cooldown,flash;public int type,phase,attack,frame;public bool dead;}
  sealed class Drop {public SpriteRenderer sr;public Vector2 pos;public int value;}
  sealed class Fx {public SpriteRenderer sr;public Vector2 vel;public float time,total;public Color color;}
@@ -37,7 +37,7 @@ public sealed class DemoGame:MonoBehaviour {
  Vector2 pos=new Vector2(0,-10),facing=Vector2.up;float hp=100,maxHp=100,clock,withoutDamage,invulnerable,shellTimer,spawnCredit,bannerTime,shakeTime,totalDamage,upgradeLock;
  int level=1,xp,kills,pending,selected;int[] offers=Array.Empty<int>();bool bossSpawned,won,elite1,elite2;Enemy boss;
  string banner="";float introTime;AudioSource music,sfx;AudioClip menuTrack,gardenTrack,bossTrack,creditsTrack;Texture2D creditsSheet;float sfxLimiter;Material lineMaterial;
- Font font;GUIStyle label,small,title,button,body;Texture2D white;bool guiReady;Vector2 creditsScroll;
+ Font font;GUIStyle label,small,title,button,body;Texture2D white;bool guiReady;Vector2 creditsScroll; int galleryIndex; Texture2D[] galleryArt; const string GalleryKey="Arthropod.GalleryUnlocked";
  static readonly Color Bg=EvolutionData.C("101f20"),Panel=EvolutionData.C("172d2d"),Mint=EvolutionData.C("b8ddab"),Gold=EvolutionData.C("ebc787"),Muted=EvolutionData.C("8fa6a0"),Red=EvolutionData.C("e99b8b");
  string savePath;
 
@@ -102,7 +102,7 @@ public sealed class DemoGame:MonoBehaviour {
  }
  void Update(){
   if(mode==Mode.Logo){logoTime+=Time.unscaledDeltaTime;if(!logoSoundPlayed&&logoTime>=.1f){logoSoundPlayed=true;var sting=Resources.Load<AudioClip>("Audio/logo");if(sting)sfx.PlayOneShot(sting,.7f);}if(logoTime>=4f||Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.Space)||Input.GetKeyDown(KeyCode.Escape)||Input.GetMouseButtonDown(0))mode=Mode.Menu;return;}
-  if(Input.GetKeyDown(KeyCode.Escape)){if(mode==Mode.Playing)mode=Mode.Pause;else if(mode==Mode.Pause)mode=Mode.Playing;else if(mode==Mode.Options)mode=returnMode;else if(mode==Mode.Intro)mode=Mode.Playing;}
+  if(Input.GetKeyDown(KeyCode.Escape)){if(mode==Mode.Playing)mode=Mode.Pause;else if(mode==Mode.Pause)mode=Mode.Playing;else if(mode==Mode.Gallery)mode=Mode.Menu;else if(mode==Mode.Options)mode=returnMode;else if(mode==Mode.Intro)mode=Mode.Playing;}
   if(mode==Mode.Intro){introTime=Mathf.Min(12,introTime+Time.unscaledDeltaTime);if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.Space)){if(introTime>=12)mode=Mode.Playing;else introTime=Mathf.Min(12,(Mathf.Floor(introTime/4)+1)*4);}UpdatePlayerArt();return;}
   if(mode==Mode.Upgrade){if(Input.GetKeyDown(KeyCode.RightArrow)||Input.GetKeyDown(KeyCode.D))selected=(selected+1)%offers.Length;if(Input.GetKeyDown(KeyCode.LeftArrow)||Input.GetKeyDown(KeyCode.A))selected=(selected+offers.Length-1)%offers.Length;if(Time.unscaledTime>upgradeLock){if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.Space))Choose(selected);for(int i=0;i<offers.Length;i++)if(Input.GetKeyDown(KeyCode.Alpha1+i))Choose(i);}return;}
   if(mode!=Mode.Playing)return;
@@ -237,7 +237,7 @@ public sealed class DemoGame:MonoBehaviour {
  void PlayMusic(AudioClip clip){if(music==null||!clip)return;music.clip=clip;music.Play();}
  void Tone(float freq,float duration,float volume){if(!sfx)return;int rate=22050,n=Mathf.CeilToInt(duration*rate);var data=new float[n];for(int i=0;i<n;i++){float t=i/(float)rate;data[i]=Mathf.Sin(t*freq*2*Mathf.PI*(1-.3f*t/duration))*Mathf.Sin(Mathf.PI*i/n)*volume;}var clip=AudioClip.Create("Síntesis de evento",n,1,rate,false);clip.SetData(data,0);sfx.PlayOneShot(clip,settings.effects);Destroy(clip,duration+1);}
  bool ResolveOutcome(){if(hp<=0||clock>=600){clock=Mathf.Min(clock,600);Finish(false);return true;}if(boss!=null&&boss.dead){Finish(true);return true;}return false;}
- void Finish(bool victory){if(mode==Mode.Result)return;won=victory;mode=Mode.Result;int score=kills*10+level*100+(won?2000:0);settings.best=Mathf.Max(settings.best,score);Save();Tone(won?880:90,.6f,.35f);}
+ void Finish(bool victory){if(mode==Mode.Result)return;won=victory;if(victory){PlayerPrefs.SetInt(GalleryKey,1);PlayerPrefs.Save();}mode=Mode.Result;int score=kills*10+level*100+(won?2000:0);settings.best=Mathf.Max(settings.best,score);Save();Tone(won?880:90,.6f,.35f);}
  void Load(){try{if(File.Exists(savePath))settings=JsonUtility.FromJson<Settings>(File.ReadAllText(savePath))??new Settings();}catch{settings=new Settings();}}
  void Save(){try{string temp=savePath+".tmp";File.WriteAllText(temp,JsonUtility.ToJson(settings,true));if(File.Exists(savePath))File.Copy(savePath,savePath+".bak",true);File.Copy(temp,savePath,true);}catch(Exception e){Debug.LogWarning("No se pudo guardar opciones: "+e.Message);}}
  void OnDestroy(){Time.timeScale=1;if(lineMaterial)Destroy(lineMaterial);if(glowMaterial)Destroy(glowMaterial);if(glowSprite)Destroy(glowSprite);}
@@ -314,7 +314,7 @@ public sealed class DemoGame:MonoBehaviour {
  Vector2 ScreenPoint(Vector2 p){Vector3 v=cam.WorldToViewportPoint(p);return new Vector2(v.x*1280,(1-v.y)*720);}
  void OnGUI(){InitGui();GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,new Vector3(Screen.width/1280f,Screen.height/720f,1));
   if(mode==Mode.Logo){LogoSplash();return;}
-  if(mode==Mode.Menu){Menu();return;}if(mode==Mode.Credits){Credits();return;}
+  if(mode==Mode.Gallery){Gallery();return;}if(mode==Mode.Menu){Menu();return;}if(mode==Mode.Credits){Credits();return;}
   Hud();if(mode==Mode.Intro){Intro();return;}if(mode==Mode.Upgrade){Upgrade();return;}if(mode==Mode.Pause){Pause();return;}if(mode==Mode.Options){Options();return;}if(mode==Mode.Result){Results();return;}
  }
  void LogoSplash(){
@@ -334,13 +334,25 @@ public sealed class DemoGame:MonoBehaviour {
   if(Btn(new Rect(65,410,420,56),"ENTRAR AL JARDÍN     →",true))StartRun();
   if(Btn(new Rect(65,480,204,44),"OPCIONES")){returnMode=Mode.Menu;mode=Mode.Options;}
   if(Btn(new Rect(281,480,204,44),"CRÉDITOS")){mode=Mode.Credits;PlayMusic(creditsTrack);}
-  GUI.enabled=false;Btn(new Rect(65,540,204,36),"NIVELES (BLOQ.)");Btn(new Rect(281,540,204,36),"GALERÍA (BLOQ.)");GUI.enabled=true;
+  GUI.enabled=false;Btn(new Rect(65,540,204,36),"NIVELES (BLOQ.)");GUI.enabled=PlayerPrefs.GetInt(GalleryKey,0)==1;if(Btn(new Rect(281,540,204,36),GUI.enabled?"GALERÍA":"GALERÍA (BLOQ.)")){galleryIndex=0;mode=Mode.Gallery;}GUI.enabled=true;
   if(Btn(new Rect(65,588,420,34),"SALIR"))Application.Quit();
   Text(new Rect(65,638,560,28),"01  EL JARDÍN DE LOS DESCARTES",14,Gold);Text(new Rect(65,669,580,20),"WASD / FLECHAS  ·  ATAQUES AUTOMÁTICOS  ·  ESC PAUSA",12,Muted);
   // Museum-like specimen card ties UI to the game's biological identity.
   var card=new Rect(766,100,420,500);Box(card,Panel);Border(card,EvolutionData.C("536c58"));Text(new Rect(792,119,370,25),"ESPÉCIMEN  000   /   ADN INESTABLE",13,Gold);
   DrawSprite(new Rect(827,185+Mathf.Sin(Time.realtimeSinceStartup*1.5f)*5,292,270),Art("zero"+(int)(Time.realtimeSinceStartup*5)%6));
   Text(new Rect(796,465,355,38),"Zer0",34,Mint);Text(new Rect(796,514,350,56),"Absorbé ADN. Elegí tu anatomía.\nSobreviví al depredador alfa.",17,Muted);Text(new Rect(792,623,400,24),"RÉCORD LOCAL   "+settings.best.ToString("N0"),14,Gold);
+ }
+ void Gallery(){
+  if(galleryArt==null){galleryArt=new Texture2D[4];for(int i=0;i<4;i++)galleryArt[i]=Resources.Load<Texture2D>("Gallery/art_"+(i+1));}
+  Box(new Rect(0,0,1280,720),Bg);
+  Text(new Rect(64,24,1152,48),"GALERÍA  /  ARTE ORIGINAL",32,Mint,TextAnchor.MiddleCenter);
+  string[] names={"Concepto de evolución","Historieta de origen","Arte de entorno","Animación de Zer0"};
+  var area=new Rect(210,90,860,510);Box(area,Panel);Border(area,Gold);
+  var art=galleryArt[galleryIndex];if(art)GUI.DrawTexture(new Rect(220,100,840,490),art,ScaleMode.ScaleToFit,true);else Text(area,"Imagen pendiente de importar",22,Muted,TextAnchor.MiddleCenter);
+  if(Btn(new Rect(64,320,120,48),"‹"))galleryIndex=(galleryIndex+3)%4;
+  if(Btn(new Rect(1096,320,120,48),"›"))galleryIndex=(galleryIndex+1)%4;
+  Text(new Rect(210,610,860,36),names[galleryIndex]+"  ·  "+(galleryIndex+1)+" / 4",20,Gold,TextAnchor.MiddleCenter);
+  if(Btn(new Rect(64,650,180,42),"VOLVER"))mode=Mode.Menu;
  }
  void Hud(){
   Box(new Rect(0,0,1280,92),new Color(.04f,.09f,.085f,.94f));Box(new Rect(0,90,1280,1),EvolutionData.C("48604e"));
